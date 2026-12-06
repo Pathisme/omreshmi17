@@ -45,7 +45,7 @@ body{margin:0;color:var(--ink);font:19px/1.6 "Cormorant Garamond",Georgia,serif;
 @keyframes bob{50%{transform:translateY(7px)}}
 </style>
 <button class="snd" id="snd" type="button" aria-pressed="false" hidden>Play music</button>
-<audio id="song" src="song.mp3" preload="none" playsinline></audio>
+<audio id="song" src="song.mp3" preload="auto" autoplay playsinline></audio>
 <div class="drift" id="drift" aria-hidden="true"></div>
 
 <header class="hero" id="top">
@@ -145,15 +145,51 @@ body{margin:0;color:var(--ink);font:19px/1.6 "Cormorant Garamond",Georgia,serif;
 
 
 
-  // optional song: the button appears only if song.mp3 is in the folder
-  const song = document.getElementById('song'), snd = document.getElementById('snd');
-  // iPhones don't preload audio, so check the file exists instead of waiting for it to load
-  fetch('song.mp3', {method: 'HEAD'}).then(r => { if (r.ok) snd.hidden = false; }).catch(() => {});
-  snd.addEventListener('click', () => {
-    if (song.paused) { if (song.ended) song.currentTime = 0; song.play().then(() => { snd.textContent = 'Pause music'; snd.setAttribute('aria-pressed', 'true'); }).catch(() => {}); }
-    else { song.pause(); snd.textContent = 'Play music'; snd.setAttribute('aria-pressed', 'false'); }
+  // Try to start the music as soon as the page opens.
+  // Browsers may block audible autoplay until the visitor interacts.
+  const song = document.getElementById('song');
+  const snd = document.getElementById('snd');
+
+  function updateSoundButton() {
+    snd.hidden = false;
+    snd.textContent = song.paused ? 'Play music' : 'Pause music';
+    snd.setAttribute('aria-pressed', String(!song.paused));
+  }
+
+  async function tryAutoplay() {
+    try {
+      await song.play();
+      updateSoundButton();
+    } catch (error) {
+      // Autoplay was blocked. Keep the manual music button available.
+      updateSoundButton();
+    }
+  }
+
+  // Attempt audible autoplay immediately on page load.
+  tryAutoplay();
+
+  // Manual fallback for browsers that block autoplay.
+  snd.addEventListener('click', async () => {
+    if (song.paused) {
+      try {
+        if (song.ended) song.currentTime = 0;
+        await song.play();
+      } catch (error) {
+        // The browser may still require another user interaction.
+      }
+    } else {
+      song.pause();
+    }
+    updateSoundButton();
   });
-  song.addEventListener('ended', () => { snd.textContent = 'Play music'; snd.setAttribute('aria-pressed', 'false'); });
+
+  song.addEventListener('play', updateSoundButton);
+  song.addEventListener('pause', updateSoundButton);
+  song.addEventListener('ended', updateSoundButton);
+  song.addEventListener('canplay', () => {
+    snd.hidden = false;
+  }, { once: true });
 }
 </script>
 </body>
